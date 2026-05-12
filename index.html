@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flappy Cyber</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+  :root {
+    --cyan: #00f5ff;
+    --cyan-dim: #00a8b5;
+    --cyan-glow: rgba(0, 245, 255, 0.4);
+    --bg-dark: #020b14;
+    --bg-mid: #041422;
+    --pipe-color: #0a3a4a;
+    --pipe-border: #00f5ff;
+    --grid-color: rgba(0, 245, 255, 0.06);
+    --danger: #ff2d55;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg-dark);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    overflow: hidden;
+    font-family: 'Share Tech Mono', monospace;
+    user-select: none;
+  }
+
+  #gameWrapper {
+    position: relative;
+    width: 400px;
+    height: 600px;
+    border: 1px solid var(--cyan-dim);
+    box-shadow: 0 0 40px var(--cyan-glow), inset 0 0 60px rgba(0,0,0,0.8);
+    overflow: hidden;
+    border-radius: 4px;
+  }
+
+  canvas {
+    display: block;
+    width: 400px;
+    height: 600px;
+    image-rendering: pixelated;
+  }
+
+  /* Scanline overlay */
+  #gameWrapper::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  /* CRT vignette */
+  #gameWrapper::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.7) 100%);
+    pointer-events: none;
+    z-index: 11;
+  }
+
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    background: rgba(2, 11, 20, 0.75);
+    backdrop-filter: blur(2px);
+  }
+
+  #overlay.hidden { display: none; }
+
+  .title {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: 52px;
+    color: var(--cyan);
+    text-align: center;
+    line-height: 1.1;
+    letter-spacing: 4px;
+    text-shadow:
+      0 0 10px var(--cyan),
+      0 0 30px var(--cyan),
+      0 0 60px var(--cyan-glow);
+    animation: flicker 4s infinite;
+  }
+
+  @keyframes flicker {
+    0%, 95%, 100% { opacity: 1; }
+    96% { opacity: 0.85; }
+    97% { opacity: 1; }
+    98% { opacity: 0.9; }
+    99% { opacity: 1; }
+  }
+
+  .subtitle {
+    margin-top: 24px;
+    font-size: 14px;
+    color: var(--cyan-dim);
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    text-shadow: 0 0 8px var(--cyan-dim);
+  }
+
+  .hint {
+    margin-top: 8px;
+    font-size: 11px;
+    color: rgba(0, 245, 255, 0.4);
+    letter-spacing: 4px;
+  }
+
+  .score-display {
+    position: absolute;
+    top: 20px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 32px;
+    font-weight: 700;
+    color: var(--cyan);
+    text-shadow: 0 0 10px var(--cyan), 0 0 20px var(--cyan-glow);
+    z-index: 15;
+    pointer-events: none;
+    letter-spacing: 2px;
+  }
+
+  .best-tag {
+    position: absolute;
+    top: 60px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 11px;
+    color: rgba(0, 245, 255, 0.4);
+    letter-spacing: 4px;
+    z-index: 15;
+    pointer-events: none;
+  }
+
+  /* Game Over overlay */
+  #gameOverPanel {
+    text-align: center;
+  }
+
+  .go-title {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: 36px;
+    color: var(--danger);
+    letter-spacing: 4px;
+    text-shadow: 0 0 10px var(--danger), 0 0 30px rgba(255, 45, 85, 0.5);
+    animation: shake 0.3s ease 0s 2;
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    75% { transform: translateX(6px); }
+  }
+
+  .go-scores {
+    margin: 24px 0;
+    display: flex;
+    gap: 40px;
+    justify-content: center;
+  }
+
+  .score-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .score-label {
+    font-size: 10px;
+    color: rgba(0, 245, 255, 0.4);
+    letter-spacing: 3px;
+  }
+
+  .score-val {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--cyan);
+    text-shadow: 0 0 10px var(--cyan);
+  }
+
+  .divider {
+    width: 1px;
+    background: rgba(0, 245, 255, 0.2);
+    margin: 4px 0;
+  }
+
+  .restart-btn {
+    margin-top: 8px;
+    padding: 12px 32px;
+    background: transparent;
+    border: 1px solid var(--cyan);
+    color: var(--cyan);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-shadow: 0 0 8px var(--cyan);
+    box-shadow: 0 0 12px var(--cyan-glow), inset 0 0 12px rgba(0, 245, 255, 0.05);
+  }
+
+  .restart-btn:hover {
+    background: rgba(0, 245, 255, 0.1);
+    box-shadow: 0 0 24px var(--cyan-glow), inset 0 0 20px rgba(0, 245, 255, 0.1);
+    text-shadow: 0 0 16px var(--cyan);
+  }
+
+  .hint-small {
+    margin-top: 12px;
+    font-size: 10px;
+    color: rgba(0, 245, 255, 0.3);
+    letter-spacing: 3px;
+  }
+</style>
+</head>
+<body>
+
+<div id="gameWrapper">
+  <canvas id="gameCanvas" width="400" height="600"></canvas>
+
+  <div class="score-display" id="scoreDisplay" style="display:none;">0</div>
+  <div class="best-tag" id="bestDisplay" style="display:none;">BEST: 0</div>
+
+  <!-- Start Screen -->
+  <div id="overlay" class="start-screen">
+    <div class="title">FLAPPY<br>CYBER</div>
+    <div class="subtitle">TAP TO FLY</div>
+    <div class="hint">TAP / SPACE / CLICK</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const scoreDisplay = document.getElementById('scoreDisplay');
+const bestDisplay = document.getElementById('bestDisplay');
+
+const W = 400, H = 600;
+const GRAVITY = 0.5;
+const FLAP = -9;
+const PIPE_W = 52;
+const PIPE_GAP = 150;
+const PIPE_SPEED = 2.4;
+const PIPE_INTERVAL = 1600; // ms
+
+let state = 'start'; // start | playing | dead
+let score = 0, best = 0;
+let bird, pipes, particles, stars, lastPipeTime, frameId, lastTime, bg;
+
+// ─── Stars ───────────────────────────────────────────────────────────────────
+function makeStars() {
+  return Array.from({ length: 80 }, () => ({
+    x: Math.random() * W,
+    y: Math.random() * H,
+    r: Math.random() * 1.5 + 0.3,
+    brightness: Math.random(),
+    speed: Math.random() * 0.3 + 0.05,
+  }));
+}
+
+// ─── Bird ─────────────────────────────────────────────────────────────────────
+function makeBird() {
+  return {
+    x: 80, y: H / 2,
+    vy: 0,
+    angle: 0,
+    trail: [],
+    alive: true,
+  };
+}
+
+function flapBird() {
+  bird.vy = FLAP;
+}
+
+function updateBird(dt) {
+  bird.vy += GRAVITY;
+  bird.y += bird.vy;
+  bird.angle = Math.min(Math.PI / 2, Math.max(-0.4, bird.vy * 0.06));
+
+  // trail
+  bird.trail.unshift({ x: bird.x, y: bird.y, a: 1 });
+  if (bird.trail.length > 12) bird.trail.pop();
+  bird.trail.forEach((t, i) => t.a = 1 - i / 12);
+
+  if (bird.y > H - 16 || bird.y < 0) die();
+}
+
+function drawBird() {
+  // Trail
+  bird.trail.forEach((t, i) => {
+    const alpha = t.a * 0.35;
+    const size = 14 - i * 0.8;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, size / 2, 0, Math.PI * 2);
+    ctx.fillStyle = '#00f5ff';
+    ctx.fill();
+    ctx.restore();
+  });
+
+  ctx.save();
+  ctx.translate(bird.x, bird.y);
+  ctx.rotate(bird.angle);
+
+  // Glow
+  ctx.shadowColor = '#00f5ff';
+  ctx.shadowBlur = 20;
+
+  // Body hex shape
+  const s = 14;
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI / 3) * i - Math.PI / 6;
+    i === 0 ? ctx.moveTo(Math.cos(a) * s, Math.sin(a) * s)
+             : ctx.lineTo(Math.cos(a) * s, Math.sin(a) * s);
+  }
+  ctx.closePath();
+  ctx.strokeStyle = '#00f5ff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(0, 245, 255, 0.15)';
+  ctx.fill();
+
+  // Core dot
+  ctx.beginPath();
+  ctx.arc(0, 0, 4, 0, Math.PI * 2);
+  ctx.fillStyle = '#00f5ff';
+  ctx.fill();
+
+  // Wing pulse
+  const wingY = Math.sin(Date.now() * 0.02) * 3;
+  ctx.beginPath();
+  ctx.moveTo(-s, 0);
+  ctx.lineTo(-s - 10, wingY);
+  ctx.lineTo(-s - 6, wingY + 4);
+  ctx.strokeStyle = 'rgba(0,245,255,0.6)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+// ─── Pipes ────────────────────────────────────────────────────────────────────
+function makePipe() {
+  const topH = 80 + Math.random() * (H - PIPE_GAP - 160);
+  return {
+    x: W + PIPE_W,
+    topH,
+    botY: topH + PIPE_GAP,
+    scored: false,
+  };
+}
+
+function updatePipes(dt) {
+  pipes.forEach(p => p.x -= PIPE_SPEED);
+  pipes = pipes.filter(p => p.x > -PIPE_W - 10);
+
+  // Score
+  pipes.forEach(p => {
+    if (!p.scored && p.x + PIPE_W < bird.x) {
+      p.scored = true;
+      score++;
+      scoreDisplay.textContent = score;
+      spawnScoreParticles();
+    }
+  });
+
+  // Collision
+  pipes.forEach(p => {
+    const bx = bird.x, by = bird.y, br = 10;
+    if (bx + br > p.x && bx - br < p.x + PIPE_W) {
+      if (by - br < p.topH || by + br > p.botY) die();
+    }
+  });
+}
+
+function drawPipe(p) {
+  const drawSegment = (x, y, w, h) => {
+    // Body
+    ctx.fillStyle = 'rgba(4, 20, 34, 0.9)';
+    ctx.fillRect(x, y, w, h);
+
+    // Border glow
+    ctx.shadowColor = '#00f5ff';
+    ctx.shadowBlur = 10;
+    ctx.strokeStyle = '#00a8b5';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x + 0.75, y + 0.75, w - 1.5, h - 1.5);
+
+    // Scan lines inside pipe
+    ctx.shadowBlur = 0;
+    ctx.save();
+    ctx.globalAlpha = 0.07;
+    ctx.fillStyle = '#00f5ff';
+    for (let ly = y; ly < y + h; ly += 8) {
+      ctx.fillRect(x, ly, w, 1);
+    }
+    ctx.restore();
+
+    // Edge highlight
+    const grad = ctx.createLinearGradient(x, 0, x + w, 0);
+    grad.addColorStop(0, 'rgba(0,245,255,0.15)');
+    grad.addColorStop(0.3, 'rgba(0,245,255,0.03)');
+    grad.addColorStop(1, 'rgba(0,245,255,0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  // Cap dimensions
+  const capW = PIPE_W + 8, capH = 20;
+  const capX = p.x - 4;
+
+  // Top pipe
+  drawSegment(p.x, 0, PIPE_W, p.topH);
+  // Top cap
+  drawSegment(capX, p.topH - capH, capW, capH);
+
+  // Bottom pipe
+  drawSegment(p.x, p.botY, PIPE_W, H - p.botY);
+  // Bottom cap
+  drawSegment(capX, p.botY, capW, capH);
+}
+
+// ─── Particles ───────────────────────────────────────────────────────────────
+function spawnScoreParticles() {
+  for (let i = 0; i < 12; i++) {
+    particles.push({
+      x: bird.x, y: bird.y,
+      vx: (Math.random() - 0.5) * 5,
+      vy: (Math.random() - 0.5) * 5,
+      life: 1, decay: 0.04 + Math.random() * 0.03,
+      r: Math.random() * 3 + 1,
+    });
+  }
+}
+
+function spawnDeathParticles() {
+  for (let i = 0; i < 30; i++) {
+    particles.push({
+      x: bird.x, y: bird.y,
+      vx: (Math.random() - 0.5) * 10,
+      vy: (Math.random() - 0.5) * 10,
+      life: 1, decay: 0.02 + Math.random() * 0.03,
+      r: Math.random() * 5 + 2,
+      color: Math.random() > 0.5 ? '#00f5ff' : '#ff2d55',
+    });
+  }
+}
+
+function updateParticles() {
+  particles.forEach(p => {
+    p.x += p.vx; p.y += p.vy;
+    p.vy += 0.15;
+    p.life -= p.decay;
+  });
+  particles = particles.filter(p => p.life > 0);
+}
+
+function drawParticles() {
+  particles.forEach(p => {
+    ctx.save();
+    ctx.globalAlpha = p.life;
+    ctx.shadowColor = p.color || '#00f5ff';
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = p.color || '#00f5ff';
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
+// ─── Background ──────────────────────────────────────────────────────────────
+function drawBg() {
+  // Sky gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#020b14');
+  grad.addColorStop(1, '#041422');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(0, 245, 255, 0.06)';
+  ctx.lineWidth = 1;
+  const gs = 40;
+  for (let x = 0; x < W; x += gs) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = 0; y < H; y += gs) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  // Stars
+  stars.forEach(s => {
+    const pulse = 0.5 + 0.5 * Math.sin(Date.now() * 0.002 + s.x);
+    ctx.save();
+    ctx.globalAlpha = pulse * 0.8;
+    ctx.shadowColor = '#00f5ff';
+    ctx.shadowBlur = s.r * 4;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fillStyle = '#00f5ff';
+    ctx.fill();
+    ctx.restore();
+
+    // Scroll stars during play
+    if (state === 'playing') {
+      s.x -= s.speed;
+      if (s.x < 0) { s.x = W; s.y = Math.random() * H; }
+    }
+  });
+
+  // Ground line
+  ctx.save();
+  ctx.shadowColor = '#00f5ff';
+  ctx.shadowBlur = 8;
+  ctx.strokeStyle = 'rgba(0, 245, 255, 0.5)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, H - 2);
+  ctx.lineTo(W, H - 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ─── Game Logic ───────────────────────────────────────────────────────────────
+function die() {
+  if (!bird.alive) return;
+  bird.alive = false;
+  state = 'dead';
+  spawnDeathParticles();
+
+  if (score > best) best = score;
+
+  setTimeout(() => showGameOver(), 600);
+}
+
+function showGameOver() {
+  overlay.innerHTML = `
+    <div id="gameOverPanel">
+      <div class="go-title">SYSTEM CRASH</div>
+      <div class="go-scores">
+        <div class="score-box">
+          <span class="score-label">SCORE</span>
+          <span class="score-val">${score}</span>
+        </div>
+        <div class="divider"></div>
+        <div class="score-box">
+          <span class="score-label">BEST</span>
+          <span class="score-val">${best}</span>
+        </div>
+      </div>
+      <button class="restart-btn" id="restartBtn">REBOOT</button>
+      <div class="hint-small">TAP / SPACE / CLICK</div>
+    </div>
+  `;
+  overlay.classList.remove('hidden');
+
+  document.getElementById('restartBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    startGame();
+  });
+}
+
+function startGame() {
+  score = 0;
+  pipes = [];
+  particles = [];
+  stars = makeStars();
+  bird = makeBird();
+  lastPipeTime = Date.now() - 800;
+  state = 'playing';
+
+  scoreDisplay.style.display = 'block';
+  scoreDisplay.textContent = '0';
+  bestDisplay.style.display = 'block';
+  bestDisplay.textContent = 'BEST: ' + best;
+
+  overlay.classList.add('hidden');
+  overlay.innerHTML = '';
+}
+
+function init() {
+  stars = makeStars();
+  bird = makeBird();
+  pipes = [];
+  particles = [];
+  lastTime = performance.now();
+  loop(lastTime);
+}
+
+function loop(ts) {
+  const dt = Math.min(ts - lastTime, 50);
+  lastTime = ts;
+
+  ctx.clearRect(0, 0, W, H);
+  drawBg();
+
+  if (state === 'playing') {
+    // Spawn pipes
+    if (Date.now() - lastPipeTime > PIPE_INTERVAL) {
+      pipes.push(makePipe());
+      lastPipeTime = Date.now();
+    }
+    updatePipes(dt);
+    updateBird(dt);
+  }
+
+  updateParticles();
+
+  pipes.forEach(drawPipe);
+  drawParticles();
+
+  if (state === 'playing' || state === 'dead') {
+    drawBird();
+  }
+
+  frameId = requestAnimationFrame(loop);
+}
+
+// ─── Input ────────────────────────────────────────────────────────────────────
+function handleInput() {
+  if (state === 'start') {
+    startGame();
+  } else if (state === 'playing') {
+    flapBird();
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp') {
+    e.preventDefault();
+    handleInput();
+  }
+});
+
+canvas.addEventListener('click', handleInput);
+canvas.addEventListener('touchstart', e => { e.preventDefault(); handleInput(); }, { passive: false });
+overlay.addEventListener('click', e => {
+  if (state === 'start') startGame();
+});
+
+init();
+</script>
+</body>
+</html>
